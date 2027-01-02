@@ -44,6 +44,17 @@ public interface Person extends Data {
 	StringResource birthName();
 
 	/**
+	 * Nickname or second name of the person.
+	 */
+	StringResource nickname();
+
+	/**
+	 * File name of an image showing the person. The file is stored in the
+	 * family-tree image directory ({@code data/family-tree} by default).
+	 */
+	StringResource imageFile();
+
+	/**
 	 * Gender<br>
 	 * 0: unknown / not specified<br>
 	 * 1: male<br>
