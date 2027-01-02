@@ -214,6 +214,8 @@
 		<module>testapps</module>
 		<module>external/org.apache.felix.useradmin.filestore</module>
 		<module>external/org.apache.felix.useradmin</module>
+		<module>external/rxtx</module>
+		<module>external/com.ghgande.j2mod</module>
 
 	</modules>
 
