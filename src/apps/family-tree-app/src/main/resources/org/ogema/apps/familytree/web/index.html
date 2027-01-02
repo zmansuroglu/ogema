@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Familienstammbaum</title>
+	<link rel="stylesheet" href="css/familytree.css">
+</head>
+<body>
+	<header class="app-header">
+		<h1>Familienstammbaum</h1>
+	</header>
+
+	<main class="landing">
+		<h2>Familienstammbaum verwalten</h2>
+		<p>
+			Erfasse Personen, Eltern-Kind-Beziehungen und Partnerschaften über die Eingabe-Ansicht.
+			Die Live-Ansicht zeigt den Stammbaum als interaktive SVG-Grafik und aktualisiert sich
+			bei jeder Änderung automatisch per WebSocket.
+		</p>
+
+		<div class="view-cards">
+			<a class="view-card" href="input/index.html">
+				<span class="view-icon" aria-hidden="true">&#9998;</span>
+				<h3>Eingabe</h3>
+				<p>Neue Personen, Beziehungen und Partnerschaften über ein Formular anlegen.</p>
+			</a>
+			<a class="view-card" href="live/index.html">
+				<span class="view-icon" aria-hidden="true">&#127793;</span>
+				<h3>Live-Ansicht</h3>
+				<p>Den Stammbaum als interaktive SVG-Grafik sehen und Änderungen live verfolgen.</p>
+			</a>
+		</div>
+	</main>
+</body>
+</html>

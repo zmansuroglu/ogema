@@ -29,6 +29,7 @@
 		<module>log-data-visualization</module> 
         <module>logging-app</module>
 		<module>examples</module>
+		<module>family-tree-app</module>
 		<module>resource-combiner</module>
 		<module>room-climate-station</module>
 		<module>sensor-alarm</module>

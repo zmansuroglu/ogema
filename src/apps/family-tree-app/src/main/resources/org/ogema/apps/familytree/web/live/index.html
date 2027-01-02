@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Familienstammbaum – Live</title>
+	<link rel="stylesheet" href="../css/familytree.css">
+</head>
+<body class="live-page">
+	<header class="app-header">
+		<h1>Familienstammbaum</h1>
+		<nav>
+			<a href="../index.html">Start</a>
+			<a href="../input/index.html">Eingabe</a>
+			<a href="index.html" class="active">Live-Ansicht</a>
+		</nav>
+	</header>
+
+	<main class="live-main">
+		<div class="toolbar">
+			<span id="connection-status" class="conn disconnected">Verbinde …</span>
+			<span>Personen: <strong id="person-count">0</strong></span>
+			<span>Beziehungen: <strong id="relation-count">0</strong></span>
+			<span>Partnerschaften: <strong id="partnership-count">0</strong></span>
+			<span class="spacer"></span>
+			<button type="button" class="btn btn-secondary" id="refresh-button">Aktualisieren</button>
+			<button type="button" class="btn btn-secondary" id="fit-button">Ansicht zentrieren</button>
+		</div>
+
+		<div class="live-layout">
+			<div class="tree-canvas">
+				<svg id="tree-svg" role="img" aria-label="Visualisierung des Familienstammbaums">
+					<g id="viewport"></g>
+				</svg>
+				<div id="empty-state" class="empty-state">
+					<strong>Noch keine Personen</strong>
+					<span>Lege in der <a href="../input/index.html">Eingabe-Ansicht</a> die erste Person an.</span>
+				</div>
+			</div>
+
+			<aside class="side-panel">
+				<div class="panel-section">
+					<h3>Letzte Änderung</h3>
+					<div class="event-info">
+						<div id="last-event">–</div>
+						<div class="event-muted" id="last-event-time"></div>
+					</div>
+				</div>
+
+				<div class="panel-section">
+					<h3>Person</h3>
+					<div id="person-details" class="details-box empty">
+						Klicke auf eine Person im Stammbaum, um Details zu sehen.
+					</div>
+				</div>
+
+				<div class="panel-section">
+					<h3>Legende</h3>
+					<div class="legend">
+						<div class="legend-item"><span class="legend-line"></span> Leibliche Beziehung</div>
+						<div class="legend-item"><span class="legend-line adoptive"></span> Adoptivbeziehung</div>
+						<div class="legend-item"><span class="legend-line foster"></span> Pflege / Stief</div>
+						<div class="legend-item"><span class="legend-line unknown"></span> Unbekannt / andere</div>
+						<div class="legend-item"><span class="legend-line partner"></span> Partnerschaft / Ehe</div>
+						<div class="legend-item"><span class="legend-swatch" style="background:#3b82f6"></span> Männlich</div>
+						<div class="legend-item"><span class="legend-swatch" style="background:#d9468b"></span> Weiblich</div>
+						<div class="legend-item"><span class="legend-swatch" style="background:#8b5cf6"></span> Divers</div>
+						<div class="legend-item"><span class="legend-swatch" style="background:#9ca3af"></span> Unbekannt</div>
+					</div>
+				</div>
+			</aside>
+		</div>
+	</main>
+
+	<script src="../lib/d3.min.js"></script>
+	<script src="app.js"></script>
+</body>
+</html>
