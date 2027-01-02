@@ -39,6 +39,11 @@ public interface Person extends Data {
 	StringResource lastName();
 
 	/**
+	 * Academic or honorific title, for example "Dr." or "Prof.".
+	 */
+	StringResource title();
+
+	/**
 	 * Birth name, if different from {@link #lastName()}.
 	 */
 	StringResource birthName();

@@ -44,6 +44,7 @@ import org.ogema.core.logging.OgemaLogger;
  * <li>GET /trees/{treeId}/images/{fileName}: serve a stored person image</li>
  * <li>POST /trees/{treeId}/images: store an image file</li>
  * <li>POST /trees/{treeId}/persons: add a person</li>
+ * <li>PUT /trees/{treeId}/persons/{personId}: update a person</li>
  * <li>POST /trees/{treeId}/parent-child: add a parent-child relation</li>
  * <li>POST /trees/{treeId}/partnerships: add a partnership</li>
  * </ul>
@@ -53,6 +54,7 @@ public class FamilyTreeApiServlet extends HttpServlet {
 
 	private static final long serialVersionUID = 1L;
 	private static final String IMAGE_PATH_PREFIX = "/images/";
+	private static final String PERSONS_PATH_PREFIX = "/persons/";
 	private static final String TREES_PATH = "/trees";
 	private static final String TREES_PREFIX = "/trees/";
 
@@ -118,6 +120,17 @@ public class FamilyTreeApiServlet extends HttpServlet {
 		final String path = normalizePath(req.getPathInfo());
 		try {
 			final TreePath treePath = parseTreePath(path);
+			if (treePath != null && treePath.subPath.startsWith(PERSONS_PATH_PREFIX)) {
+				final String personId = treePath.subPath.substring(PERSONS_PATH_PREFIX.length());
+				if (personId.isEmpty()) {
+					writeError(resp, HttpServletResponse.SC_BAD_REQUEST, "Person-ID muss angegeben werden");
+					return;
+				}
+				final JSONObject payload = readJson(req);
+				writeJson(resp, HttpServletResponse.SC_OK,
+						manager.getService(treePath.treeId).updatePerson(personId, payload));
+				return;
+			}
 			if (treePath == null || !treePath.subPath.isEmpty()) {
 				writeError(resp, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Methode nicht erlaubt");
 				return;
@@ -125,6 +138,8 @@ public class FamilyTreeApiServlet extends HttpServlet {
 			final JSONObject payload = readJson(req);
 			writeJson(resp, HttpServletResponse.SC_OK, manager.updateTree(treePath.treeId, payload));
 		} catch (FamilyTreeManager.TreeNotFoundException e) {
+			writeError(resp, HttpServletResponse.SC_NOT_FOUND, e.getMessage());
+		} catch (FamilyTreeService.PersonNotFoundException e) {
 			writeError(resp, HttpServletResponse.SC_NOT_FOUND, e.getMessage());
 		} catch (IllegalArgumentException e) {
 			writeError(resp, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());

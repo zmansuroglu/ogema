@@ -76,6 +76,9 @@
 			return person.name;
 		}
 		var parts = [];
+		if (person.title) {
+			parts.push(person.title);
+		}
 		if (person.firstName) {
 			parts.push(person.firstName);
 		}
@@ -780,6 +783,9 @@
 				+ '" src="' + escapeHtml(imageUrl) + '">';
 		}
 		html += '<dl>';
+		if (person.title) {
+			html += detailRow('Titel', person.title);
+		}
 		if (person.nickname) {
 			html += detailRow('Spitzname', person.nickname);
 		}
@@ -836,6 +842,9 @@
 				break;
 			case 'partnershipAdded':
 				label = 'Neue Partnerschaft hinzugefügt';
+				break;
+			case 'personUpdated':
+				label = 'Person bearbeitet';
 				break;
 			case 'treeUpdated':
 				label = 'Stammbaum-Metadaten aktualisiert';

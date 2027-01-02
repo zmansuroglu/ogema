@@ -245,6 +245,32 @@ a {
 	resize: vertical;
 }
 
+.field-hint {
+	font-size: 0.78rem;
+	color: var(--muted);
+	word-break: break-all;
+}
+
+.checkbox-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	font-size: 0.82rem;
+	color: var(--muted);
+	cursor: pointer;
+	margin-top: 0.2rem;
+}
+
+.form-field .checkbox-label input[type="checkbox"] {
+	width: auto;
+	padding: 0;
+	margin: 0;
+}
+
+.hidden {
+	display: none !important;
+}
+
 .form-field input:focus,
 .form-field select:focus,
 .form-field textarea:focus {
@@ -421,6 +447,51 @@ a {
 
 .tree-empty.error {
 	color: var(--danger);
+}
+
+.person-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.person-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+	padding: 0.6rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--panel);
+}
+
+.person-row.editing {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.person-row-main {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+	min-width: 180px;
+	flex: 1 1 220px;
+}
+
+.person-row-main strong {
+	font-size: 0.92rem;
+}
+
+.person-row-meta {
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+
+.person-row .btn {
+	font-size: 0.85rem;
+	padding: 0.42rem 0.75rem;
 }
 
 /* Live view */

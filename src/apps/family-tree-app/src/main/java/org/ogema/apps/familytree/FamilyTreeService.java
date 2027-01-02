@@ -47,6 +47,14 @@ public class FamilyTreeService {
 		void onTreeChanged(String event, String entityId, String message);
 	}
 
+	public static class PersonNotFoundException extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+
+		public PersonNotFoundException(String message) {
+			super(message);
+		}
+	}
+
 	private final Object lock = new Object();
 	private final FamilyTree tree;
 	private final FamilyTreeImageStore imageStore;
@@ -155,6 +163,7 @@ public class FamilyTreeService {
 		if (birthDate > 0 && deathDate > 0 && deathDate < birthDate) {
 			throw new IllegalArgumentException("Sterbedatum darf nicht vor dem Geburtsdatum liegen");
 		}
+		final String title = optString(payload, "title");
 		final String birthName = optString(payload, "birthName");
 		final String nickname = optString(payload, "nickname");
 		final String imageFile = optString(payload, "imageFile");
@@ -173,7 +182,8 @@ public class FamilyTreeService {
 				persons.setElementType(Person.class);
 			}
 			final Person person = persons.add();
-			createString(person.name(), buildDisplayName(firstName, lastName, birthName));
+			createString(person.name(), buildDisplayName(title, firstName, lastName, birthName));
+			createString(person.title(), title);
 			createString(person.firstName(), firstName);
 			createString(person.lastName(), lastName);
 			createString(person.birthName(), birthName);
@@ -192,6 +202,69 @@ public class FamilyTreeService {
 			final JSONObject result = personToJson(person);
 			notifyUpdate("personAdded", person.getLocation());
 			logger.info("Family tree: person added at {}", person.getLocation());
+			return result;
+		}
+	}
+
+	public JSONObject updatePerson(String personId, JSONObject payload) {
+		if (payload == null) {
+			throw new IllegalArgumentException("JSON-Objekt erwartet");
+		}
+		if (personId == null || personId.trim().isEmpty()) {
+			throw new IllegalArgumentException("Person-ID muss angegeben werden");
+		}
+		synchronized (lock) {
+			final Person person = findPerson(personId);
+			if (person == null) {
+				throw new PersonNotFoundException("Person nicht gefunden: " + personId);
+			}
+			final String title = stringValue(payload, "title", getString(person.title()));
+			final String firstName = stringValue(payload, "firstName", getString(person.firstName()));
+			final String lastName = stringValue(payload, "lastName", getString(person.lastName()));
+			if (firstName.isEmpty() && lastName.isEmpty()) {
+				throw new IllegalArgumentException("Vorname oder Nachname muss angegeben werden");
+			}
+			final int gender = intValue(payload, "gender", getInt(person.gender()));
+			if (gender < 0 || gender > 3) {
+				throw new IllegalArgumentException("Ungültiges Geschlecht (erlaubt: 0-3)");
+			}
+			final long birthDate = dateValue(payload, "birthDate", getLong(person.birthDate()));
+			final long deathDate = dateValue(payload, "deathDate", getLong(person.deathDate()));
+			if (birthDate > 0 && deathDate > 0 && deathDate < birthDate) {
+				throw new IllegalArgumentException("Sterbedatum darf nicht vor dem Geburtsdatum liegen");
+			}
+			final String birthName = stringValue(payload, "birthName", getString(person.birthName()));
+			final String nickname = stringValue(payload, "nickname", getString(person.nickname()));
+			final String imageFile = stringValue(payload, "imageFile", getString(person.imageFile()));
+			if (!imageFile.isEmpty()
+					&& (imageStore == null || imageStore.resolve(imageFile) == null)) {
+				throw new IllegalArgumentException("Bilddatei nicht gefunden: " + imageFile);
+			}
+			final String birthPlace = stringValue(payload, "birthPlace", getString(person.birthPlace()));
+			final String deathPlace = stringValue(payload, "deathPlace", getString(person.deathPlace()));
+			final String occupation = stringValue(payload, "occupation", getString(person.occupation()));
+			final String notes = stringValue(payload, "notes", getString(person.notes()));
+
+			setString(person.name(), buildDisplayName(title, firstName, lastName, birthName));
+			setString(person.title(), title);
+			setString(person.firstName(), firstName);
+			setString(person.lastName(), lastName);
+			setString(person.birthName(), birthName);
+			setString(person.nickname(), nickname);
+			setString(person.imageFile(), imageFile);
+			setInteger(person.gender(), gender);
+			setTime(person.birthDate(), birthDate);
+			setTime(person.deathDate(), deathDate);
+			setString(person.birthPlace(), birthPlace);
+			setString(person.deathPlace(), deathPlace);
+			setString(person.occupation(), occupation);
+			setString(person.notes(), notes);
+			person.activate(true);
+
+			revision++;
+			final JSONObject result = personToJson(person);
+			notifyUpdate("personUpdated", person.getLocation());
+			logger.info("Family tree: person updated at {}", person.getLocation());
 			return result;
 		}
 	}
@@ -385,6 +458,7 @@ public class FamilyTreeService {
 		final JSONObject json = new JSONObject();
 		json.put("id", person.getLocation());
 		json.put("name", getString(person.name()));
+		json.put("title", getString(person.title()));
 		json.put("firstName", getString(person.firstName()));
 		json.put("lastName", getString(person.lastName()));
 		json.put("birthName", getString(person.birthName()));
@@ -428,8 +502,12 @@ public class FamilyTreeService {
 		return json;
 	}
 
-	private static String buildDisplayName(String firstName, String lastName, String birthName) {
-		final String name = (firstName + " " + lastName).trim();
+	private static String buildDisplayName(String title, String firstName, String lastName, String birthName) {
+		final StringBuilder builder = new StringBuilder();
+		appendNamePart(builder, title);
+		appendNamePart(builder, firstName);
+		appendNamePart(builder, lastName);
+		final String name = builder.toString().trim();
 		if (!name.isEmpty()) {
 			return name;
 		}
@@ -437,6 +515,20 @@ public class FamilyTreeService {
 			return birthName;
 		}
 		return "Unbenannt";
+	}
+
+	private static void appendNamePart(StringBuilder builder, String part) {
+		if (part == null) {
+			return;
+		}
+		final String trimmed = part.trim();
+		if (trimmed.isEmpty()) {
+			return;
+		}
+		if (builder.length() > 0) {
+			builder.append(' ');
+		}
+		builder.append(trimmed);
 	}
 
 	private static <T extends Resource> ResourceList<T> ensureList(ResourceList<T> list) {
@@ -474,9 +566,25 @@ public class FamilyTreeService {
 		created.setValue(value);
 	}
 
+	private static void setInteger(IntegerResource resource, int value) {
+		final IntegerResource target = resource.exists() ? resource : (IntegerResource) resource.create();
+		target.setValue(value);
+		if (!target.isActive()) {
+			target.activate(false);
+		}
+	}
+
 	private static void createTime(TimeResource resource, long value) {
 		final TimeResource created = resource.create();
 		created.setValue(value);
+	}
+
+	private static void setTime(TimeResource resource, long value) {
+		final TimeResource target = resource.exists() ? resource : (TimeResource) resource.create();
+		target.setValue(value);
+		if (!target.isActive()) {
+			target.activate(false);
+		}
 	}
 
 	private static String getString(StringResource resource) {
@@ -506,6 +614,18 @@ public class FamilyTreeService {
 			return null;
 		}
 		return reference.getLocation();
+	}
+
+	private static String stringValue(JSONObject payload, String key, String existing) {
+		return payload.has(key) ? optString(payload, key) : existing;
+	}
+
+	private static int intValue(JSONObject payload, String key, int existing) {
+		return payload.has(key) ? optInt(payload, key, existing) : existing;
+	}
+
+	private static long dateValue(JSONObject payload, String key, long existing) {
+		return payload.has(key) ? parseDate(payload, key) : existing;
 	}
 
 	private static String optString(JSONObject payload, String key) {

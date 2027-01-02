@@ -20,11 +20,15 @@
 	</header>
 
 	<main class="container">
-		<section class="card">
-			<h2>Person hinzufügen <span class="count-badge" id="person-count">0</span></h2>
+		<section class="card" id="person-form-card">
+			<h2><span id="person-form-title">Person hinzufügen</span> <span class="count-badge" id="person-count">0</span></h2>
 			<p class="card-hint">Erfasse eine Person im Familienstammbaum. Ein ausgewähltes Bild wird in das Verzeichnis <code>data/family-tree/</code> kopiert.</p>
 			<form id="person-form" autocomplete="off">
 				<div class="form-grid">
+					<div class="form-field">
+						<label for="person-title">Titel</label>
+						<input type="text" id="person-title" name="title" maxlength="60" placeholder="z. B. Dr., Prof.">
+					</div>
 					<div class="form-field">
 						<label for="person-firstName">Vorname</label>
 						<input type="text" id="person-firstName" name="firstName" maxlength="120">
@@ -44,6 +48,10 @@
 					<div class="form-field">
 						<label for="person-imageFile">Bild</label>
 						<input type="file" id="person-imageFile" name="imageFile" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp">
+						<span class="field-hint" id="person-image-current"></span>
+						<label class="checkbox-label hidden" id="person-removeImage-row" for="person-removeImage">
+							<input type="checkbox" id="person-removeImage" name="removeImage"> Vorhandenes Bild entfernen
+						</label>
 					</div>
 					<div class="form-field">
 						<label for="person-gender">Geschlecht</label>
@@ -81,10 +89,19 @@
 				</div>
 				<div class="form-actions">
 					<button type="submit" class="btn btn-primary" id="person-submit">Person hinzufügen</button>
-					<button type="reset" class="btn btn-secondary">Zurücksetzen</button>
+					<button type="reset" class="btn btn-secondary" id="person-reset">Zurücksetzen</button>
+					<button type="button" class="btn btn-secondary hidden" id="person-cancel-edit">Bearbeitung abbrechen</button>
 				</div>
 				<p class="form-status" id="person-status" role="status" aria-live="polite"></p>
 			</form>
+		</section>
+
+		<section class="card">
+			<h2>Person bearbeiten <span class="count-badge" id="person-edit-count">0</span></h2>
+			<p class="card-hint">Wähle eine Person aus, um ihre Daten zu ändern.</p>
+			<div id="person-edit-list" class="person-list">
+				<p class="tree-empty">Lade Personen …</p>
+			</div>
 		</section>
 
 		<section class="card">
