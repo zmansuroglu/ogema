@@ -16,7 +16,6 @@
 package org.ogema.apps.familytree;
 
 import java.io.File;
-import java.util.List;
 
 import org.apache.felix.scr.annotations.Component;
 import org.apache.felix.scr.annotations.Service;
@@ -24,11 +23,10 @@ import org.ogema.core.application.Application;
 import org.ogema.core.application.ApplicationManager;
 import org.ogema.core.logging.OgemaLogger;
 import org.ogema.core.security.WebAccessManager;
-import org.ogema.model.familytree.FamilyTree;
 
 /**
  * OGEMA application providing an HTTP input view and a WebSocket-based live
- * view for a family tree.
+ * view for multiple family trees.
  */
 @Component(specVersion = "1.2", immediate = true)
 @Service(Application.class)
@@ -37,12 +35,10 @@ public class FamilyTreeApp implements Application {
 	private static final int DEFAULT_WEBSOCKET_PORT = 8181;
 	private static final String WEBSOCKET_PORT_PROPERTY = "org.ogema.apps.familytree.websocket.port";
 	private static final String WEB_RESOURCE_PACKAGE = "org/ogema/apps/familytree/web";
-	private static final String TREE_RESOURCE_NAME = "familyTree";
 
 	private ApplicationManager appMan;
 	private OgemaLogger logger;
-	private FamilyTreeService service;
-	private FamilyTreeImageStore imageStore;
+	private FamilyTreeManager manager;
 	private FamilyTreeWebSocketServer webSocketServer;
 
 	@Override
@@ -51,16 +47,18 @@ public class FamilyTreeApp implements Application {
 		this.logger = appManager.getLogger();
 
 		final int webSocketPort = readWebSocketPort();
-		final FamilyTree tree = getOrCreateTree(appManager);
-		this.imageStore = new FamilyTreeImageStore(resolveImageDirectory(), logger);
-		this.service = new FamilyTreeService(tree, imageStore, logger, webSocketPort);
-		this.webSocketServer = new FamilyTreeWebSocketServer(webSocketPort, service, logger);
-		this.service.setUpdateListener(new FamilyTreeService.TreeUpdateListener() {
+		final File imageDirectory = resolveImageDirectory();
+		this.manager = new FamilyTreeManager(appManager, imageDirectory, webSocketPort, logger);
+		this.webSocketServer = new FamilyTreeWebSocketServer(webSocketPort, manager, logger);
+		this.manager.setUpdateListener(new FamilyTreeManager.TreeUpdateListener() {
 			@Override
-			public void onTreeChanged(String event, String entityId, String message) {
+			public void onTreeChanged(String treeId, String event, String entityId, String message) {
 				final FamilyTreeWebSocketServer server = webSocketServer;
 				if (server != null) {
-					server.broadcastTree(message);
+					server.broadcastTree(treeId, message);
+					if ("treeDeleted".equals(event)) {
+						server.closeTree(treeId);
+					}
 				}
 			}
 		});
@@ -74,9 +72,10 @@ public class FamilyTreeApp implements Application {
 
 		final WebAccessManager webAccess = appManager.getWebAccessManager();
 		webAccess.registerWebResourcePath("/", WEB_RESOURCE_PACKAGE);
-		webAccess.registerWebResourcePath("/api", new FamilyTreeApiServlet(service, imageStore, logger));
-		logger.info("FamilyTreeApp started (tree resource '{}', WebSocket port {}, image directory '{}')",
-				tree.getPath(), webSocketPort, imageStore.getDirectory().getAbsolutePath());
+		webAccess.registerWebResourcePath("/api", new FamilyTreeApiServlet(manager, logger));
+		logger.info("FamilyTreeApp started ({} family trees, default '{}', WebSocket port {}, image directory '{}')",
+				manager.getTreeCount(), manager.getDefaultTreeId(), webSocketPort,
+				imageDirectory.getAbsolutePath());
 	}
 
 	@Override
@@ -110,26 +109,12 @@ public class FamilyTreeApp implements Application {
 			}
 			webSocketServer = null;
 		}
-		if (service != null) {
-			service.setUpdateListener(null);
-			service = null;
+		if (manager != null) {
+			manager.setUpdateListener(null);
+			manager = null;
 		}
-		imageStore = null;
 		appMan = null;
 		logger = null;
-	}
-
-	private FamilyTree getOrCreateTree(ApplicationManager appManager) {
-		final List<FamilyTree> trees = appManager.getResourceAccess().getToplevelResources(FamilyTree.class);
-		if (trees.isEmpty()) {
-			final FamilyTree created = appManager.getResourceManagement().createResource(TREE_RESOURCE_NAME,
-					FamilyTree.class);
-			logger.info("Created family tree resource '{}'", created.getPath());
-			return created;
-		}
-		final FamilyTree tree = trees.get(0);
-		logger.info("Using existing family tree resource '{}'", tree.getPath());
-		return tree;
 	}
 
 	private File resolveImageDirectory() {

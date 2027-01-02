@@ -79,12 +79,62 @@ public class FamilyTreeService {
 		return webSocketPort;
 	}
 
+	public String getTreeId() {
+		return tree.getName();
+	}
+
+	public String getTreeName() {
+		synchronized (lock) {
+			return getString(tree.name());
+		}
+	}
+
 	public String getTreeResourcePath() {
 		return tree.getPath();
 	}
 
 	public long getRevision() {
 		return revision;
+	}
+
+	public JSONObject updateMetadata(JSONObject payload) {
+		if (payload == null) {
+			throw new IllegalArgumentException("JSON-Objekt erwartet");
+		}
+		synchronized (lock) {
+			if (payload.has("name")) {
+				final String name = optString(payload, "name");
+				if (name.isEmpty()) {
+					throw new IllegalArgumentException("Name darf nicht leer sein");
+				}
+				setString(tree.name(), name);
+			}
+			if (payload.has("description")) {
+				setString(tree.description(), optString(payload, "description"));
+			}
+			if (!tree.isActive()) {
+				tree.activate(true);
+			}
+			revision++;
+			final JSONObject result = toMetadataJson();
+			notifyUpdate("treeUpdated", tree.getLocation());
+			logger.info("Family tree '{}': metadata updated", getTreeId());
+			return result;
+		}
+	}
+
+	public JSONObject toMetadataJson() {
+		synchronized (lock) {
+			final JSONObject json = new JSONObject();
+			json.put("id", getTreeId());
+			json.put("name", getString(tree.name()));
+			json.put("description", getString(tree.description()));
+			json.put("resourcePath", tree.getLocation());
+			json.put("personCount", getAll(tree.persons()).size());
+			json.put("relationCount", getAll(tree.parentChildRelations()).size());
+			json.put("partnershipCount", getAll(tree.partnerships()).size());
+			return json;
+		}
 	}
 
 	public JSONObject addPerson(JSONObject payload) {
@@ -271,6 +321,8 @@ public class FamilyTreeService {
 	public JSONObject toJson() {
 		synchronized (lock) {
 			final JSONObject result = new JSONObject();
+			result.put("id", getTreeId());
+			result.put("name", getString(tree.name()));
 			result.put("description", getString(tree.description()));
 			final String rootId = refId(tree.rootPerson());
 			result.put("rootPerson", rootId != null ? rootId : JSONObject.NULL);
@@ -301,6 +353,7 @@ public class FamilyTreeService {
 			final JSONObject message = new JSONObject();
 			message.put("type", "initial".equals(event) ? "snapshot" : "update");
 			message.put("event", event);
+			message.put("treeId", getTreeId());
 			message.put("revision", revision);
 			if (entityId != null) {
 				message.put("entityId", entityId);
@@ -406,6 +459,14 @@ public class FamilyTreeService {
 	private static void createString(StringResource resource, String value) {
 		final StringResource created = resource.create();
 		created.setValue(value != null ? value : "");
+	}
+
+	private static void setString(StringResource resource, String value) {
+		final StringResource target = resource.exists() ? resource : (StringResource) resource.create();
+		target.setValue(value != null ? value : "");
+		if (!target.isActive()) {
+			target.activate(false);
+		}
 	}
 
 	private static void createInteger(IntegerResource resource, int value) {

@@ -49,6 +49,27 @@ public class FamilyTreeImageStore {
 		return directory;
 	}
 
+	public void deleteAll() {
+		deleteRecursively(directory);
+	}
+
+	private void deleteRecursively(File file) {
+		if (file == null || !file.exists()) {
+			return;
+		}
+		if (file.isDirectory()) {
+			final File[] children = file.listFiles();
+			if (children != null) {
+				for (File child : children) {
+					deleteRecursively(child);
+				}
+			}
+		}
+		if (!file.delete() && logger != null) {
+			logger.warn("Could not delete family tree image file {}", file.getAbsolutePath());
+		}
+	}
+
 	public final void ensureDirectory() {
 		if (directory.exists()) {
 			if (!directory.isDirectory() && logger != null) {
@@ -112,6 +133,10 @@ public class FamilyTreeImageStore {
 			logger.info("Family tree: image stored as {}", target.getAbsolutePath());
 		}
 		return fileName;
+	}
+
+	public static boolean isSupportedFileName(String fileName) {
+		return !"application/octet-stream".equals(contentTypeFor(fileName));
 	}
 
 	public static String contentTypeFor(String fileName) {

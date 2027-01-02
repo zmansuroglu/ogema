@@ -34,27 +34,33 @@ import org.ogema.core.logging.OgemaLogger;
 /**
  * HTTP interface for the family tree input view.
  * <ul>
- * <li>GET /tree: current family tree as JSON</li>
- * <li>GET /config: WebSocket connection parameters</li>
- * <li>GET /images/{fileName}: serve a stored person image</li>
- * <li>POST /images: store an image file</li>
- * <li>POST /persons: add a person</li>
- * <li>POST /parent-child: add a parent-child relation</li>
- * <li>POST /partnerships: add a partnership</li>
+ * <li>GET /trees: list all family trees</li>
+ * <li>POST /trees: create a family tree</li>
+ * <li>GET /trees/{treeId}: metadata of a tree</li>
+ * <li>PUT /trees/{treeId}: update name / description</li>
+ * <li>DELETE /trees/{treeId}: delete a tree</li>
+ * <li>GET /trees/{treeId}/tree: current family tree as JSON</li>
+ * <li>GET /trees/{treeId}/config: WebSocket connection parameters</li>
+ * <li>GET /trees/{treeId}/images/{fileName}: serve a stored person image</li>
+ * <li>POST /trees/{treeId}/images: store an image file</li>
+ * <li>POST /trees/{treeId}/persons: add a person</li>
+ * <li>POST /trees/{treeId}/parent-child: add a parent-child relation</li>
+ * <li>POST /trees/{treeId}/partnerships: add a partnership</li>
  * </ul>
+ * The legacy endpoints without tree id operate on the default tree.
  */
 public class FamilyTreeApiServlet extends HttpServlet {
 
 	private static final long serialVersionUID = 1L;
 	private static final String IMAGE_PATH_PREFIX = "/images/";
+	private static final String TREES_PATH = "/trees";
+	private static final String TREES_PREFIX = "/trees/";
 
-	private final FamilyTreeService service;
-	private final FamilyTreeImageStore imageStore;
+	private final FamilyTreeManager manager;
 	private final OgemaLogger logger;
 
-	public FamilyTreeApiServlet(FamilyTreeService service, FamilyTreeImageStore imageStore, OgemaLogger logger) {
-		this.service = service;
-		this.imageStore = imageStore;
+	public FamilyTreeApiServlet(FamilyTreeManager manager, OgemaLogger logger) {
+		this.manager = manager;
 		this.logger = logger;
 	}
 
@@ -62,23 +68,18 @@ public class FamilyTreeApiServlet extends HttpServlet {
 	protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
 		final String path = normalizePath(req.getPathInfo());
 		try {
-			if (path.startsWith(IMAGE_PATH_PREFIX)) {
-				serveImage(path.substring(IMAGE_PATH_PREFIX.length()), resp);
+			if (TREES_PATH.equals(path)) {
+				writeJson(resp, HttpServletResponse.SC_OK, manager.listTreesJson());
 				return;
 			}
-			if ("/config".equals(path)) {
-				final JSONObject config = new JSONObject();
-				config.put("websocketPort", service.getWebSocketPort());
-				config.put("websocketPath", "/familytree");
-				config.put("treeResource", service.getTreeResourcePath());
-				writeJson(resp, HttpServletResponse.SC_OK, config);
+			final TreePath treePath = parseTreePath(path);
+			if (treePath != null) {
+				handleTreeGet(treePath, resp);
+				return;
 			}
-			else if ("/tree".equals(path) || "/".equals(path) || path.isEmpty()) {
-				writeJson(resp, HttpServletResponse.SC_OK, service.toJson());
-			}
-			else {
-				writeError(resp, HttpServletResponse.SC_NOT_FOUND, "Unbekannter Endpunkt: " + path);
-			}
+			handleLegacyGet(path, resp);
+		} catch (FamilyTreeManager.TreeNotFoundException e) {
+			writeError(resp, HttpServletResponse.SC_NOT_FOUND, e.getMessage());
 		} catch (RuntimeException e) {
 			logger.error("Family tree API error on GET " + path, e);
 			writeError(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Interner Fehler");
@@ -89,26 +90,19 @@ public class FamilyTreeApiServlet extends HttpServlet {
 	protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
 		final String path = normalizePath(req.getPathInfo());
 		try {
-			if ("/images".equals(path)) {
-				handleImageUpload(req, resp);
+			if (TREES_PATH.equals(path)) {
+				final JSONObject payload = readJson(req);
+				writeJson(resp, HttpServletResponse.SC_CREATED, manager.createTree(payload));
 				return;
 			}
-			if (!"/persons".equals(path) && !"/parent-child".equals(path) && !"/partnerships".equals(path)) {
-				writeError(resp, HttpServletResponse.SC_NOT_FOUND, "Unbekannter Endpunkt: " + path);
+			final TreePath treePath = parseTreePath(path);
+			if (treePath != null) {
+				handleTreePost(treePath, req, resp);
 				return;
 			}
-			final JSONObject payload = readJson(req);
-			final JSONObject result;
-			if ("/persons".equals(path)) {
-				result = service.addPerson(payload);
-			}
-			else if ("/parent-child".equals(path)) {
-				result = service.addParentChildRelation(payload);
-			}
-			else {
-				result = service.addPartnership(payload);
-			}
-			writeJson(resp, HttpServletResponse.SC_CREATED, result);
+			handleLegacyPost(path, req, resp);
+		} catch (FamilyTreeManager.TreeNotFoundException e) {
+			writeError(resp, HttpServletResponse.SC_NOT_FOUND, e.getMessage());
 		} catch (IllegalArgumentException e) {
 			writeError(resp, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
 		} catch (JSONException e) {
@@ -121,21 +115,166 @@ public class FamilyTreeApiServlet extends HttpServlet {
 
 	@Override
 	protected void doPut(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-		writeError(resp, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Methode nicht erlaubt");
+		final String path = normalizePath(req.getPathInfo());
+		try {
+			final TreePath treePath = parseTreePath(path);
+			if (treePath == null || !treePath.subPath.isEmpty()) {
+				writeError(resp, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Methode nicht erlaubt");
+				return;
+			}
+			final JSONObject payload = readJson(req);
+			writeJson(resp, HttpServletResponse.SC_OK, manager.updateTree(treePath.treeId, payload));
+		} catch (FamilyTreeManager.TreeNotFoundException e) {
+			writeError(resp, HttpServletResponse.SC_NOT_FOUND, e.getMessage());
+		} catch (IllegalArgumentException e) {
+			writeError(resp, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+		} catch (JSONException e) {
+			writeError(resp, HttpServletResponse.SC_BAD_REQUEST, "Ungültiges JSON: " + e.getMessage());
+		} catch (RuntimeException e) {
+			logger.error("Family tree API error on PUT " + path, e);
+			writeError(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Interner Fehler");
+		}
 	}
 
 	@Override
 	protected void doDelete(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-		writeError(resp, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Methode nicht erlaubt");
+		final String path = normalizePath(req.getPathInfo());
+		try {
+			final TreePath treePath = parseTreePath(path);
+			if (treePath == null || !treePath.subPath.isEmpty()) {
+				writeError(resp, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Methode nicht erlaubt");
+				return;
+			}
+			manager.deleteTree(treePath.treeId);
+			final JSONObject result = new JSONObject();
+			result.put("deleted", treePath.treeId);
+			writeJson(resp, HttpServletResponse.SC_OK, result);
+		} catch (FamilyTreeManager.TreeNotFoundException e) {
+			writeError(resp, HttpServletResponse.SC_NOT_FOUND, e.getMessage());
+		} catch (RuntimeException e) {
+			logger.error("Family tree API error on DELETE " + path, e);
+			writeError(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Interner Fehler");
+		}
 	}
 
-	private void handleImageUpload(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+	private void handleTreeGet(TreePath treePath, HttpServletResponse resp) throws IOException {
+		if (treePath.subPath.isEmpty()) {
+			writeJson(resp, HttpServletResponse.SC_OK, manager.getTreeMetadataJson(treePath.treeId));
+			return;
+		}
+		if ("/tree".equals(treePath.subPath)) {
+			writeJson(resp, HttpServletResponse.SC_OK, manager.getService(treePath.treeId).toJson());
+			return;
+		}
+		if ("/config".equals(treePath.subPath)) {
+			writeJson(resp, HttpServletResponse.SC_OK, buildConfig(treePath.treeId));
+			return;
+		}
+		if (treePath.subPath.startsWith(IMAGE_PATH_PREFIX)) {
+			serveImage(manager.getImageStore(treePath.treeId),
+					treePath.subPath.substring(IMAGE_PATH_PREFIX.length()), resp);
+			return;
+		}
+		writeError(resp, HttpServletResponse.SC_NOT_FOUND, "Unbekannter Endpunkt: " + treePath.subPath);
+	}
+
+	private void handleTreePost(TreePath treePath, HttpServletRequest req, HttpServletResponse resp)
+			throws IOException {
+		if ("/images".equals(treePath.subPath)) {
+			handleImageUpload(treePath.treeId, req, resp);
+			return;
+		}
+		if (!"/persons".equals(treePath.subPath) && !"/parent-child".equals(treePath.subPath)
+				&& !"/partnerships".equals(treePath.subPath)) {
+			writeError(resp, HttpServletResponse.SC_NOT_FOUND, "Unbekannter Endpunkt: " + treePath.subPath);
+			return;
+		}
+		final JSONObject payload = readJson(req);
+		final JSONObject result;
+		final FamilyTreeService service = manager.getService(treePath.treeId);
+		if ("/persons".equals(treePath.subPath)) {
+			result = service.addPerson(payload);
+		}
+		else if ("/parent-child".equals(treePath.subPath)) {
+			result = service.addParentChildRelation(payload);
+		}
+		else {
+			result = service.addPartnership(payload);
+		}
+		writeJson(resp, HttpServletResponse.SC_CREATED, result);
+	}
+
+	private void handleLegacyGet(String path, HttpServletResponse resp) throws IOException {
+		if ("/config".equals(path)) {
+			writeJson(resp, HttpServletResponse.SC_OK, buildConfig(requireDefaultTreeId()));
+			return;
+		}
+		if ("/tree".equals(path) || "/".equals(path) || path.isEmpty()) {
+			writeJson(resp, HttpServletResponse.SC_OK, manager.getService(null).toJson());
+			return;
+		}
+		if (path.startsWith(IMAGE_PATH_PREFIX)) {
+			serveImage(manager.getImageStore(null), path.substring(IMAGE_PATH_PREFIX.length()), resp);
+			return;
+		}
+		writeError(resp, HttpServletResponse.SC_NOT_FOUND, "Unbekannter Endpunkt: " + path);
+	}
+
+	private void handleLegacyPost(String path, HttpServletRequest req, HttpServletResponse resp)
+			throws IOException {
+		if ("/images".equals(path)) {
+			handleImageUpload(null, req, resp);
+			return;
+		}
+		if (!"/persons".equals(path) && !"/parent-child".equals(path) && !"/partnerships".equals(path)) {
+			writeError(resp, HttpServletResponse.SC_NOT_FOUND, "Unbekannter Endpunkt: " + path);
+			return;
+		}
+		final JSONObject payload = readJson(req);
+		final JSONObject result;
+		final FamilyTreeService service = manager.getService(null);
+		if ("/persons".equals(path)) {
+			result = service.addPerson(payload);
+		}
+		else if ("/parent-child".equals(path)) {
+			result = service.addParentChildRelation(payload);
+		}
+		else {
+			result = service.addPartnership(payload);
+		}
+		writeJson(resp, HttpServletResponse.SC_CREATED, result);
+	}
+
+	private JSONObject buildConfig(String treeId) {
+		final FamilyTreeService service = manager.getService(treeId);
+		final JSONObject config = new JSONObject();
+		config.put("treeId", service.getTreeId());
+		config.put("treeName", service.getTreeName());
+		config.put("websocketPort", service.getWebSocketPort());
+		config.put("websocketPath", "/familytree");
+		config.put("treeResource", service.getTreeResourcePath());
+		return config;
+	}
+
+	private String requireDefaultTreeId() {
+		final String defaultId = manager.getDefaultTreeId();
+		if (defaultId == null) {
+			throw new FamilyTreeManager.TreeNotFoundException("Kein Stammbaum vorhanden");
+		}
+		return defaultId;
+	}
+
+	private void handleImageUpload(String treeId, HttpServletRequest req, HttpServletResponse resp)
+			throws IOException {
 		final String originalName = req.getParameter("fileName");
 		try {
+			final FamilyTreeImageStore imageStore = manager.getImageStore(treeId);
 			final String storedName = imageStore.store(req.getInputStream(), originalName);
+			final String resolvedTreeId = treeId != null ? treeId : manager.getDefaultTreeId();
 			final JSONObject result = new JSONObject();
+			result.put("treeId", resolvedTreeId);
 			result.put("fileName", storedName);
-			result.put("url", "/api/images/" + storedName);
+			result.put("url", "/api/trees/" + resolvedTreeId + "/images/" + storedName);
 			writeJson(resp, HttpServletResponse.SC_CREATED, result);
 		} catch (IllegalArgumentException e) {
 			writeError(resp, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
@@ -145,7 +284,8 @@ public class FamilyTreeApiServlet extends HttpServlet {
 		}
 	}
 
-	private void serveImage(String fileName, HttpServletResponse resp) throws IOException {
+	private void serveImage(FamilyTreeImageStore imageStore, String fileName, HttpServletResponse resp)
+			throws IOException {
 		final File file = imageStore.resolve(fileName);
 		if (file == null) {
 			writeError(resp, HttpServletResponse.SC_NOT_FOUND, "Bild nicht gefunden");
@@ -163,6 +303,23 @@ public class FamilyTreeApiServlet extends HttpServlet {
 				out.write(buffer, 0, read);
 			}
 		}
+	}
+
+	private static TreePath parseTreePath(String path) {
+		if (path == null || !path.startsWith(TREES_PREFIX)) {
+			return null;
+		}
+		final String rest = path.substring(TREES_PREFIX.length());
+		if (rest.isEmpty()) {
+			return null;
+		}
+		final int slash = rest.indexOf('/');
+		final String treeId = slash < 0 ? rest : rest.substring(0, slash);
+		final String subPath = slash < 0 ? "" : rest.substring(slash);
+		if (treeId.isEmpty()) {
+			return null;
+		}
+		return new TreePath(treeId, subPath);
 	}
 
 	private static String normalizePath(String pathInfo) {
@@ -210,5 +367,15 @@ public class FamilyTreeApiServlet extends HttpServlet {
 		final JSONObject json = new JSONObject();
 		json.put("error", message != null ? message : "Unbekannter Fehler");
 		writeJson(resp, status, json);
+	}
+
+	private static final class TreePath {
+		final String treeId;
+		final String subPath;
+
+		TreePath(String treeId, String subPath) {
+			this.treeId = treeId;
+			this.subPath = subPath;
+		}
 	}
 }

@@ -3,8 +3,16 @@
 
 	var API = '../api';
 	var OTP_SUFFIX = (typeof otp_uri_ext === 'string' && otp_uri_ext) ? otp_uri_ext : '';
-	var tree = { persons: [], parentChildRelations: [], partnerships: [] };
+	var treeId = null;
+	var tree = { id: null, name: '', description: '', persons: [], parentChildRelations: [], partnerships: [] };
 	var statusTimers = {};
+
+	function treeApi(path) {
+		if (!treeId) {
+			throw new Error('Kein Stammbaum ausgewählt');
+		}
+		return API + '/trees/' + encodeURIComponent(treeId) + path;
+	}
 
 	function withOtp(url) {
 		if (!OTP_SUFFIX) {
@@ -104,7 +112,7 @@
 	}
 
 	function postJson(path, payload) {
-		return fetch(withOtp(API + path), {
+		return fetch(withOtp(treeApi(path)), {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(payload)
@@ -112,7 +120,7 @@
 	}
 
 	function uploadImage(file) {
-		var url = API + '/images?fileName=' + encodeURIComponent(file.name);
+		var url = treeApi('/images') + '?fileName=' + encodeURIComponent(file.name);
 		return fetch(withOtp(url), {
 			method: 'POST',
 			headers: { 'Content-Type': file.type || 'application/octet-stream' },
@@ -121,20 +129,46 @@
 	}
 
 	function loadTree() {
-		return fetch(withOtp(API + '/tree'), { cache: 'no-store' }).then(function (response) {
-			if (!response.ok) {
-				throw new Error('HTTP ' + response.status);
-			}
-			return response.json();
+		return fetch(withOtp(treeApi('/tree')), { cache: 'no-store' }).then(function (response) {
+			return response.text().then(function (text) {
+				var data = null;
+				if (text) {
+					try {
+						data = JSON.parse(text);
+					}
+					catch (error) {
+						data = null;
+					}
+				}
+				if (!response.ok) {
+					var message = data && data.error ? data.error : 'HTTP ' + response.status;
+					throw new Error(message);
+				}
+				return data;
+			});
 		}).then(function (data) {
 			tree = {
+				id: data.id || treeId,
+				name: data.name || '',
+				description: data.description || '',
 				persons: data.persons || [],
 				parentChildRelations: data.parentChildRelations || [],
 				partnerships: data.partnerships || []
 			};
+			updateTreeHeader();
 			updateView();
 			return tree;
 		});
+	}
+
+	function updateTreeHeader() {
+		var title = byId('tree-title');
+		if (title) {
+			title.textContent = tree.name ? '– ' + tree.name : '';
+		}
+		if (tree.name) {
+			document.title = 'Familienstammbaum – ' + tree.name;
+		}
 	}
 
 	function updateView() {
@@ -319,13 +353,25 @@
 		});
 	}
 
+	function showLoadError(error) {
+		setStatus('person-status', 'Stammbaum konnte nicht geladen werden: ' + error.message, 'error');
+		setStatus('relation-status', 'Stammbaum konnte nicht geladen werden.', 'error');
+		setStatus('partnership-status', 'Stammbaum konnte nicht geladen werden.', 'error');
+	}
+
+	function init() {
+		return FamilyTreeUI.resolveTreeId(API).then(function (resolved) {
+			treeId = resolved;
+			FamilyTreeUI.updateTreeLinks(treeId);
+			return FamilyTreeUI.setupTreeSelector('tree-selector', API, treeId, 'index.html');
+		}).then(function () {
+			return loadTree();
+		}).catch(showLoadError);
+	}
+
 	byId('person-form').addEventListener('submit', handlePersonSubmit);
 	byId('relation-form').addEventListener('submit', handleRelationSubmit);
 	byId('partnership-form').addEventListener('submit', handlePartnershipSubmit);
 
-	loadTree().catch(function (error) {
-		setStatus('person-status', 'Stammbaum konnte nicht geladen werden: ' + error.message, 'error');
-		setStatus('relation-status', 'Stammbaum konnte nicht geladen werden.', 'error');
-		setStatus('partnership-status', 'Stammbaum konnte nicht geladen werden.', 'error');
-	});
+	init();
 })();

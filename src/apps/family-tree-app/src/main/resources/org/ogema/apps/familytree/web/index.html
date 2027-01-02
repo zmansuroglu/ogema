@@ -3,34 +3,49 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Familienstammbaum</title>
+	<title>Familienstammbäume</title>
 	<link rel="stylesheet" href="css/familytree.css">
 </head>
 <body>
 	<header class="app-header">
-		<h1>Familienstammbaum</h1>
+		<h1>Familienstammbäume</h1>
+		<nav>
+			<a href="index.html" class="active">Übersicht</a>
+		</nav>
 	</header>
 
-	<main class="landing">
-		<h2>Familienstammbaum verwalten</h2>
-		<p>
-			Erfasse Personen, Eltern-Kind-Beziehungen und Partnerschaften über die Eingabe-Ansicht.
-			Die Live-Ansicht zeigt den Stammbaum als interaktive SVG-Grafik und aktualisiert sich
-			bei jeder Änderung automatisch per WebSocket.
-		</p>
+	<main class="container">
+		<section class="card">
+			<h2>Stammbäume</h2>
+			<p class="card-hint">Wähle einen Stammbaum aus oder lege einen neuen an. Jeder Stammbaum hat eigene Personen, Beziehungen und Bilder.</p>
+			<div id="tree-list" class="tree-list">
+				<p class="tree-empty">Lade Stammbäume …</p>
+			</div>
+			<p class="form-status" id="tree-list-status" role="status" aria-live="polite"></p>
+		</section>
 
-		<div class="view-cards">
-			<a class="view-card" href="input/index.html">
-				<span class="view-icon" aria-hidden="true">&#9998;</span>
-				<h3>Eingabe</h3>
-				<p>Neue Personen, Beziehungen und Partnerschaften über ein Formular anlegen.</p>
-			</a>
-			<a class="view-card" href="live/index.html">
-				<span class="view-icon" aria-hidden="true">&#127793;</span>
-				<h3>Live-Ansicht</h3>
-				<p>Den Stammbaum als interaktive SVG-Grafik sehen und Änderungen live verfolgen.</p>
-			</a>
-		</div>
+		<section class="card">
+			<h2>Neuen Stammbaum anlegen</h2>
+			<form id="create-tree-form" autocomplete="off">
+				<div class="form-grid">
+					<div class="form-field">
+						<label for="tree-name">Name</label>
+						<input type="text" id="tree-name" name="name" maxlength="120" required>
+					</div>
+					<div class="form-field">
+						<label for="tree-description">Beschreibung</label>
+						<input type="text" id="tree-description" name="description" maxlength="400">
+					</div>
+				</div>
+				<div class="form-actions">
+					<button type="submit" class="btn btn-primary" id="create-tree-submit">Stammbaum anlegen</button>
+				</div>
+				<p class="form-status" id="create-tree-status" role="status" aria-live="polite"></p>
+			</form>
+		</section>
 	</main>
+
+	<script src="common.js"></script>
+	<script src="app.js"></script>
 </body>
 </html>

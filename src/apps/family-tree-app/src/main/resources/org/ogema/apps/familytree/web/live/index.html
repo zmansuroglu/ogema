@@ -8,12 +8,15 @@
 </head>
 <body class="live-page">
 	<header class="app-header">
-		<h1>Familienstammbaum</h1>
+		<h1>Familienstammbaum <span id="tree-title" class="tree-title"></span></h1>
 		<nav>
 			<a href="../index.html">Start</a>
-			<a href="../input/index.html">Eingabe</a>
-			<a href="index.html" class="active">Live-Ansicht</a>
+			<a href="../input/index.html" data-tree-link>Eingabe</a>
+			<a href="index.html" class="active" data-tree-link>Live-Ansicht</a>
 		</nav>
+		<label class="tree-selector-label" for="tree-selector">Stammbaum
+			<select id="tree-selector" class="tree-selector"></select>
+		</label>
 	</header>
 
 	<main class="live-main">
@@ -73,6 +76,7 @@
 	</main>
 
 	<script src="../lib/d3.min.js"></script>
+	<script src="../common.js"></script>
 	<script src="app.js"></script>
 </body>
 </html>

@@ -10,7 +10,11 @@
 	var AVATAR_CX = -NODE_WIDTH / 2 + 34;
 	var TEXT_X = -NODE_WIDTH / 2 + 64;
 
+	var API = '../api';
+	var treeId = null;
 	var tree = {
+		id: null,
+		name: '',
 		description: '',
 		rootPerson: null,
 		persons: [],
@@ -18,6 +22,7 @@
 		partnerships: []
 	};
 	var selectedPersonId = null;
+	var treeDeleted = false;
 	var lastLayout = null;
 	var fittedOnce = false;
 
@@ -27,6 +32,13 @@
 	var reconnectDelay = 1000;
 	var reconnectTimer = null;
 	var OTP_SUFFIX = (typeof otp_uri_ext === 'string' && otp_uri_ext) ? otp_uri_ext : '';
+
+	function treeApi(path) {
+		if (!treeId) {
+			throw new Error('Kein Stammbaum ausgewählt');
+		}
+		return API + '/trees/' + encodeURIComponent(treeId) + path;
+	}
 
 	function withOtp(url) {
 		if (!OTP_SUFFIX) {
@@ -94,7 +106,7 @@
 				|| fileName.indexOf('/') !== -1 || fileName.indexOf('\\') !== -1) {
 			return '';
 		}
-		return withOtp('../api/images/' + encodeURIComponent(fileName));
+		return withOtp(treeApi('/images/' + encodeURIComponent(fileName)));
 	}
 
 	function truncate(text, maxLength) {
@@ -825,6 +837,9 @@
 			case 'partnershipAdded':
 				label = 'Neue Partnerschaft hinzugefügt';
 				break;
+			case 'treeUpdated':
+				label = 'Stammbaum-Metadaten aktualisiert';
+				break;
 			case 'initial':
 			case 'snapshot':
 				label = 'Stammbaum geladen';
@@ -847,14 +862,27 @@
 		}
 	}
 
+	function updateTreeHeader() {
+		var title = byId('tree-title');
+		if (title) {
+			title.textContent = tree.name ? '– ' + tree.name : '';
+		}
+		if (tree.name) {
+			document.title = 'Familienstammbaum – ' + tree.name;
+		}
+	}
+
 	function updateTree(data, payload) {
 		tree = {
+			id: data.id || treeId,
+			name: data.name || '',
 			description: data.description || '',
 			rootPerson: data.rootPerson || null,
 			persons: data.persons || [],
 			parentChildRelations: data.parentChildRelations || [],
 			partnerships: data.partnerships || []
 		};
+		updateTreeHeader();
 		if (selectedPersonId && !tree.persons.some(function (person) {
 			return person.id === selectedPersonId;
 		})) {
@@ -915,7 +943,11 @@
 		if (host.indexOf(':') !== -1 && host.charAt(0) !== '[') {
 			host = '[' + host + ']';
 		}
-		return protocol + '//' + host + ':' + wsPort + wsPath;
+		var url = protocol + '//' + host + ':' + wsPort + wsPath;
+		if (treeId) {
+			url += (wsPath.indexOf('?') === -1 ? '?' : '&') + 'treeId=' + encodeURIComponent(treeId);
+		}
+		return url;
 	}
 
 	function scheduleReconnect() {
@@ -952,6 +984,14 @@
 			}
 			reconnectDelay = 1000;
 			updateConnection('connected', 'Live verbunden');
+			if (treeId) {
+				try {
+					socket.send(JSON.stringify({ type: 'subscribe', treeId: treeId }));
+				}
+				catch (error) {
+					// ignore
+				}
+			}
 		};
 		socket.onmessage = function (event) {
 			if (ws !== socket) {
@@ -965,7 +1005,25 @@
 				console.warn('Ungültige WebSocket-Nachricht', error);
 				return;
 			}
-			if (payload && payload.tree) {
+			if (!payload) {
+				return;
+			}
+			if (payload.type === 'error') {
+				updateConnection('disconnected', payload.error || 'WebSocket-Fehler');
+				return;
+			}
+			if (payload.treeId && treeId && payload.treeId !== treeId) {
+				return;
+			}
+			if (payload.event === 'treeDeleted') {
+				treeDeleted = true;
+				updateConnection('disconnected', 'Stammbaum wurde gelöscht');
+				window.setTimeout(function () {
+					window.location.href = '../index.html';
+				}, 500);
+				return;
+			}
+			if (payload.tree) {
 				updateTree(payload.tree, payload);
 			}
 		};
@@ -974,6 +1032,9 @@
 				return;
 			}
 			ws = null;
+			if (treeDeleted) {
+				return;
+			}
 			updateConnection('disconnected', 'Getrennt');
 			scheduleReconnect();
 		};
@@ -991,23 +1052,22 @@
 	}
 
 	function fetchTreeAndRender() {
-		return fetch(withOtp('../api/tree'), { cache: 'no-store' }).then(function (response) {
-			if (!response.ok) {
-				throw new Error('HTTP ' + response.status);
-			}
-			return response.json();
-		}).then(function (data) {
+		return FamilyTreeUI.fetchJson(treeApi('/tree')).then(function (data) {
 			updateTree(data, { event: 'initial' });
 		});
 	}
 
 	function init() {
 		updateConnection('connecting', 'Verbinde …');
-		fetch(withOtp('../api/config'), { cache: 'no-store' }).then(function (response) {
-			if (!response.ok) {
-				throw new Error('HTTP ' + response.status);
-			}
-			return response.json();
+		FamilyTreeUI.resolveTreeId(API).then(function (resolved) {
+			treeId = resolved;
+			FamilyTreeUI.updateTreeLinks(treeId);
+			return FamilyTreeUI.setupTreeSelector('tree-selector', API, treeId, 'index.html');
+		}).then(function () {
+			return FamilyTreeUI.fetchJson(treeApi('/config')).catch(function (error) {
+				console.warn('WebSocket-Konfiguration konnte nicht geladen werden, verwende Standardwerte', error);
+				return null;
+			});
 		}).then(function (config) {
 			if (config && config.websocketPort) {
 				wsPort = config.websocketPort;
@@ -1015,14 +1075,12 @@
 			if (config && config.websocketPath) {
 				wsPath = config.websocketPath;
 			}
-		}).catch(function (error) {
-			console.warn('WebSocket-Konfiguration konnte nicht geladen werden, verwende Standardwerte', error);
-		}).then(function () {
-			return fetchTreeAndRender().catch(function (error) {
-				console.warn('Stammbaum konnte nicht per HTTP geladen werden', error);
-			});
+			return fetchTreeAndRender();
 		}).then(function () {
 			connectWebSocket();
+		}).catch(function (error) {
+			updateConnection('disconnected', 'Fehler: ' + error.message);
+			byId('last-event').textContent = 'Stammbaum konnte nicht geladen werden';
 		});
 	}
 
@@ -1031,7 +1089,7 @@
 	});
 	byId('refresh-button').addEventListener('click', function () {
 		if (ws && ws.readyState === WebSocket.OPEN) {
-			ws.send(JSON.stringify({ type: 'refresh' }));
+			ws.send(JSON.stringify({ type: 'refresh', treeId: treeId }));
 		}
 		else {
 			fetchTreeAndRender().catch(function (error) {
